@@ -1,0 +1,140 @@
+from machine import Pin,PWM
+import time
+from machine import Pin, I2C
+from tcs34725 import TCS34725
+import time
+import Stepper
+from machine import Pin, ADC
+import time
+
+X = PWM(Pin(21, mode=Pin.OUT))
+X.freq(50)
+X2 = PWM(Pin(23, mode=Pin.OUT))
+X2.freq(50)
+in1 = Pin(17, Pin.OUT)  # ขา IN1 ของไดรเวอร์
+in2 = Pin(16, Pin.OUT)  # ขา IN2 ของไดรเวอร์
+pwm = PWM(Pin(5))      # ขา PWM ต่อกับ ENA หรือ ENB
+pwm.freq(1000)          # ตั้งค่า PWM frequency ที่ 1kHz
+
+# for ESP32
+In1 = Pin(32,Pin.OUT)
+In2 = Pin(33,Pin.OUT)
+In3 = Pin(25,Pin.OUT)
+In4 = Pin(26,Pin.OUT)
+
+s1 = Stepper.create(In1,In2,In3,In4, delay=1)
+
+
+def motor_forward(speed):
+    in1.value(1)
+    in2.value(0)
+    pwm.duty(int(speed * 1023 / 100))  # speed รับค่าเป็นเปอร์เซ็นต์ (0-100)
+def motor_stop():
+    in1.value(0)
+    in2.value(0)
+    pwm.duty(0)
+
+
+
+
+def raw_to_rgb(r, g, b, c):
+    if c == 0:
+        return 0, 0, 0
+    r = r * 2.2 / c * 255
+    g = g * 2.0 / c * 255
+    b = b * 2.0 / c * 255
+    return int(min(r, 255)), int(min(g, 255)), int(min(b, 255))
+
+i2c = I2C(0, sda=Pin(18), scl=Pin(19))
+sensor = TCS34725(i2c)
+sensor.gain(60)  # เพิ่มเป็น 60
+sensor.integration_time(100)
+
+
+def get_color_name(r, g, b):
+   # ค่าเกณฑ์สีพื้นฐาน
+   
+   if r > g + 50 and r > b + 50:
+       return 3
+   if g > r + 50 and g > b + 50:
+       return 2
+   if b > r + 50 and b > g + 50:
+       return 1
+       return 0
+
+# โค้ดหลัก
+while True:
+    data = sensor.read(raw=True)
+    r, g, b, c = data
+    rgb = raw_to_rgb(r, g, b, c)
+    color = get_color_name(*rgb)
+   
+    print(f"RGB: {rgb}")
+    print(f"สีที่ตรวจจับได้: {color}")
+    print("------------------------")
+    time.sleep(1)
+    if color == 1: #สีน้ำเงิน
+       
+        X.duty(130)
+        time.sleep(1)
+        X2.duty(110)
+        time.sleep(2)
+        X.duty(70)
+        time.sleep(1)
+        print("มอเตอร์หมุนไปข้างหน้า")
+        motor_forward(100)  # หมุนไปข้างหน้าที่ความเร็ว 50%
+        time.sleep(1)
+        X2.duty(23)
+        time.sleep(1)
+        X2.duty(130)
+        time.sleep(1)
+        X.duty(110)
+        motor_stop()
+       
+
+    elif color == 3: #สีแดง
+        X.duty(130)
+        time.sleep(1)
+        X2.duty(23)
+        time.sleep(3)
+        X.duty(70)
+        print("มอเตอร์หมุนไปข้างหน้า")
+        motor_forward(100)  # หมุนไปข้างหน้าที่ความเร็ว 50%
+        time.sleep(3)
+        s1.step(300) # rotate the stepper motor clockwise
+        time.sleep(3)
+        s1.step(300,-1)             # rotate the stepper motor anti-clockwise
+        time.sleep(1)
+        X.duty(130)
+        time.sleep(2)
+        X2.duty(110)
+        motor_stop()
+   
+   
+   
+   
+    elif color == 2:
+        X.duty(130)
+        time.sleep(1)
+        X2.duty(23)
+        time.sleep(1)
+        s1.step(500) # rotate the stepper motor clockwise
+        print("มอเตอร์หมุนไปข้างหน้า")
+        motor_forward(100)  # หมุนไปข้างหน้าที่ความเร็ว 50%
+        time.sleep(2)
+        X.duty(70)
+        time.sleep(1)
+        s1.step(500,-1)
+        time.sleep(1)
+        X.duty(130)
+        time.sleep(1)
+        X2.duty(110)
+        motor_stop()
+   
+   
+   
+   
+    else:
+        X.duty(130)
+        time.sleep(1)
+        X2.duty(110)
